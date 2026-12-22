@@ -84,7 +84,7 @@ body[data-screen=paused] #hud,body[data-screen=settings] #hud,body[data-screen=s
 @media (max-height:520px){.screen{padding:16px 24px}#paused,#settings,#steering,#over{padding:5px 14px}#paused h2,#settings h2,#steering h2,#over h2{font-size:28px;line-height:1}h1{font-size:72px}#start{gap:12px}#start .col{gap:12px}#start .lead{display:none}#start .col{width:min(640px,100%)}.roads{grid-template-columns:repeat(4,1fr)}.roads button{min-height:46px;font-size:17px}.roads button span{display:none}.touch #fork{bottom:auto;top:76px;width:380px;font-size:20px}.sign>div{padding:12px 18px;gap:10px!important}h2{font-size:32px}#endScore{font-size:44px}.touch #bl #hp{font-size:14px}.touch #toast{top:14px}}
 /* steering */
 .sw{touch-action:none;cursor:grab}.sw svg{display:block;width:100%;height:100%}
-#sTry{display:grid;grid-template-columns:132px minmax(0,1fr);gap:20px;align-items:center}#sTry>div:last-child{display:grid;gap:11px;justify-items:start}#sMsg{font-size:20px;line-height:1.25}#sWheel{width:132px;height:132px}
+#sTry{display:grid;grid-template-columns:132px minmax(0,1fr);gap:20px;align-items:center}#sTry>div:last-child{display:grid;gap:11px;justify-items:start}#sMsg{font-size:20px;line-height:1.25}#sOut{font-size:18px;line-height:1.3}#sOut a{color:inherit;font-weight:700}#sWheel{width:132px;height:132px}
 .sbar{position:relative;width:100%;height:6px;border-radius:3px;background:#ffffff47}.sbar::before{content:'';position:absolute;left:calc(50% - 1px);top:-4px;width:2px;height:14px;background:#ffffff8c}.sbar i{position:absolute;top:-4px;left:50%;width:14px;height:14px;margin-left:-7px;border-radius:50%;background:#fff}
 #steering .sign{width:min(900px,calc(100vw - 32px))}#sCols{display:grid;grid-template-columns:1fr 1fr;gap:18px 34px;align-items:start}#sCols>div:first-child{display:grid;gap:22px}#sOpts .opt:first-child{border-top:0}#steering .roads button{min-height:64px}#steering .go{width:min(400px,100%);justify-self:end}#steering .opt output{margin-left:auto;font-variant-numeric:tabular-nums}
 #hSteer,#hWheel{display:none}.st-turn #hSteer,.st-pad #hSteer{display:block;position:absolute;left:50%;translate:-50% 0;bottom:22px;width:190px}.touch #hSteer{bottom:166px;width:150px}
@@ -166,6 +166,7 @@ body[data-screen=paused] #hud,body[data-screen=settings] #hud,body[data-screen=s
   <div id="sCols"><div>
   <div class="roads" id="sWays" role="group" aria-label="How you steer"></div>
   <div id="sTry"><div id="sWheel" class="sw"></div><div><p id="sMsg" role="status"></p><div class="sbar"><i id="sBar"></i></div><button class="alt" id="sZero" hidden>This is straight ahead</button><button class="alt" id="sCam" hidden>Use the camera</button></div></div>
+  <p id="sOut" hidden>To steer by turning the <span></span>, open the game on its own page: <a href="https://timehero2.github.io/code-3/">timehero2.github.io/code-3</a></p>
   </div><div id="sOpts"></div></div>
   <button class="go" id="bStB">Done</button>
 </div></div></section>
@@ -6445,9 +6446,11 @@ const rig = {
    screen, or the touchpad.  Each one ends up as the angle of the hand wheel
    ===================================================================== */
 const DEVICE = isTouch ? Math.min(screen.width, screen.height) < 600 ? 'phone' : 'tablet' : /CrOS/.test(navigator.userAgent) ? 'Chromebook' : 'laptop', D2R = Math.PI / 180;
+/* shown inside another page's frame (a preview, say), the browser keeps the sensor and the camera away: that way is left out there, and a link leads to the page itself */
+const SHUT = window.top !== window && !document.featurePolicy?.allowsFeature?.('gyroscope'); if (SHUT && settings.steer === 'turn') settings.steer = 'keys';
 const WAYS = [
   { k: 'keys', n: isTouch ? 'Buttons' : 'Keys', t: isTouch ? 'Two arrows on the left' : 'A and D, or the arrow keys' }, { k: 'turn', n: 'Turn the ' + DEVICE, t: 'Hold it like a steering wheel' },
-  { k: 'wheel', n: 'Wheel on screen', t: isTouch ? 'Turn it with your thumb' : 'Drag it round' }, { k: 'pad', n: 'Touchpad', t: 'Slide left and right, or use a mouse' }].filter(w => !(isTouch && w.k === 'pad'));
+  { k: 'wheel', n: 'Wheel on screen', t: isTouch ? 'Turn it with your thumb' : 'Drag it round' }, { k: 'pad', n: 'Touchpad', t: 'Slide left and right, or use a mouse' }].filter(w => !(isTouch && w.k === 'pad' || SHUT && w.k === 'turn'));
 /* what can be adjusted, and for which way of steering */
 const STOPTS = [
   { k: 'tR', w: 'turn', n: 'Turn for full lock', a: 15, b: 90, s: 5, f: '°' }, { k: 'tS', w: 'turn', n: 'Smoothing', a: 0, b: 10 }, { k: 'wR', w: 'wheel', n: 'Turn for full lock', a: 45, b: 270, s: 15, f: '°' }, { k: 'pR', w: 'pad', n: 'Sensitivity', a: 1, b: 10 },
@@ -6473,7 +6476,7 @@ const steer = {
   ang: 0, raw: null, zero: 0, at: 0, src: '', msg: '', grab: null, lock: false, ups: 0, dns: 0, n: 0,
   way() { return settings.steer; }, max() { const s = settings; return (s.steer === 'turn' ? s.tR : s.steer === 'wheel' ? s.wR : 90) * D2R; },
   /* --- turning the device: which way is up, seen in the picture on the screen --- */
-  up(x, y) { const a = (screen.orientation?.angle ?? window.orientation ?? 0) * D2R, c = Math.cos(a), n = Math.sin(a), u = x * c - y * n, v = x * n + y * c, w = sstep(.25, .55, Math.hypot(u, v)); this.raw = Math.atan2(-u, v) * w + Math.asin(clamp(-u, -1, 1)) * (1 - w); this.at = performance.now(); },
+  up(x, y) { const a = (screen.orientation?.angle ?? window.orientation ?? 0) * D2R, c = Math.cos(a), n = Math.sin(a), u = x * c - y * n, v = x * n + y * c, w = sstep(.25, .55, Math.hypot(u, v)); this.raw = Math.atan2(-u, v) * w + Math.asin(clamp(-u, -1, 1)) * (1 - w); this.at = performance.now(); if (this.msg) { /* a slow sensor woke up after all */ this.msg = ''; this.none = false; if (!$('steering').hidden) this.panel(); } },
   tilt(e) { if (e.beta == null || e.gamma == null) return; const b = e.beta * D2R, g = e.gamma * D2R; this.src = 'tilt'; this.up(-Math.cos(b) * Math.sin(g), Math.sin(b)); },
   pull(e) { const a = e.accelerationIncludingGravity; if (!a || a.x == null || this.src === 'tilt') return; const l = Math.hypot(a.x, a.y, a.z); if (l < 4) return; this.src = 'pull'; this.up(a.x / l, a.y / l); },
   off() { removeEventListener('deviceorientation', this.fT); removeEventListener('devicemotion', this.fP); this.strm?.getTracks().forEach(t => t.stop()); this.strm = this.vid = null; this.raw = null; this.src = ''; this.job = 0; },
@@ -6512,7 +6515,7 @@ const steer = {
   },
   /* --- the steering screen --- */
   panel() {
-    const W = $('sWays'), O = $('sOpts'); if (!W.children.length) for (const w of WAYS) { const b = document.createElement('button'), s = document.createElement('span'); b.textContent = w.n; s.textContent = w.t; b.append(s); b.dataset.k = w.k; b.addEventListener('click', () => this.choose(w.k)); W.append(b); } for (const b of W.children) b.setAttribute('aria-pressed', b.dataset.k === this.way());
+    const W = $('sWays'), O = $('sOpts'); $('sOut').hidden = !SHUT; $('sOut').firstElementChild.textContent = DEVICE; if (!W.children.length) for (const w of WAYS) { const b = document.createElement('button'), s = document.createElement('span'); b.textContent = w.n; s.textContent = w.t; b.append(s); b.dataset.k = w.k; b.addEventListener('click', () => this.choose(w.k)); W.append(b); } for (const b of W.children) b.setAttribute('aria-pressed', b.dataset.k === this.way());
     O.replaceChildren(); for (const o of STOPTS) { if (o.w && !o.w.split(' ').includes(this.way()) || o.d && (isTouch || !this.none && !settings.tCam)) continue; const l = document.createElement('label'), i = document.createElement('input'); l.className = 'opt'; l.append(o.n); if (o.t) { i.type = 'checkbox'; i.checked = !!settings[o.k]; i.addEventListener('change', () => { settings[o.k] = i.checked; saveSettings(); if (o.k === 'tCam') { this.off(); this.arm(true); } this.layout(); this.show(); }); } else { const u = document.createElement('output'); i.type = 'range'; i.min = o.a; i.max = o.b; i.step = o.s || 1; i.value = settings[o.k]; u.textContent = settings[o.k] + (o.f || ''); i.addEventListener('input', () => { settings[o.k] = +i.value; u.textContent = i.value + (o.f || ''); saveSettings(); }); l.append(u); } l.append(i); O.append(l); } this.show();
   },
   /* words under the test wheel */
